@@ -211,7 +211,7 @@ function doPush(){if(SY.busy){SY.again=true;return}SY.busy=true;var ts=D._ts,sna
 api('/rest/v1/dados?on_conflict=user_id',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:{user_id:SY.sess.uid,json:snap,ts:ts}}).then(function(){SY.busy=false;SY.st='ok';if(SY.again){SY.again=false;doPush()}else render()}).catch(function(e){SY.busy=false;fail(e)})}
 function pull(){if(!SY.on||!SY.sess||SY.busy)return;
 api('/rest/v1/dados?select=json,ts&limit=1').then(function(rows){var r=rows&&rows[0],rts=r?+r.ts:0,lts=D._ts||0,old=SY.st;
-if(r&&r.json&&rts>lts){adopt(r.json);D._ts=rts;SY.st='ok';render();return}
+if(r&&r.json&&rts>lts){adopt(r.json);D._ts=rts;SY.st='ok';if(!ui.mt)ui.m=startM();render();return}
 SY.st='ok';if(lts>rts&&hasData())push();else if(old!=='ok')render()}).catch(fail)}
 function syncLine(){if(!SY.on)return'';
 if(SY.sess){var em=esc(SY.sess.email||'');
@@ -234,12 +234,13 @@ if(/not confirmed/i.test(m))return'Confirme o e-mail que voc\u00ea recebeu antes
 function initSync(){if(!SY.on)return;
 if(SY.sess){setTimeout(initSync2,0)}
 else{var sk=false;try{sk=localStorage.getItem(SKIP)==='1'}catch(e){}if(!sk)ui.lg=loginState()}}
-var ui={tab:'home',sel:0,m:CUR,modo:'compra',ct:'mes',mf:'all',card:'',sh:'',f:{},conf:'',msg:'',err:''};
+function startM(){var F=D.cards.map(function(c){return +c.fecha}).filter(function(n){return n>=1&&n<=31});return F.length&&+TODAY.slice(8)>=Math.min.apply(null,F)?addM(CUR,1):CUR}
+var ui={tab:'home',sel:0,m:startM(),modo:'compra',ct:'mes',mf:'all',card:'',sh:'',f:{},conf:'',msg:'',err:''};
 var active=function(f,M){return M>=f.desde&&(!f.ate||M<=f.ate)};
 var cardOf=function(id){return D.cards.filter(function(c){return c.id===id})[0]};
 var isCard=function(p){return direct.indexOf(p)<0&&p!=='Conta'};
 var payName=function(p){return !isCard(p)?p:(cardOf(p)?cardOf(p).nome:'Cartão excluído')};
-function dueOf(date,c){var F=+c.fecha,V=+c.vence,day=+date.slice(8,10),ym=ymOf(date);return addM(day>F?addM(ym,1):ym,V>F?0:1)}
+function dueOf(date,c){var F=+c.fecha,V=+c.vence,day=+date.slice(8,10),ym=ymOf(date);return addM(day>=F?addM(ym,1):ym,V>F?0:1)}
 function charges(c,M){var o=[];
 D.lancs.forEach(function(l){if(l.tipo!=='out'||l.pay!==c.id)return;var par=l.par||1,d0=dueOf(l.date,c);for(var i=0;i<par;i++)if(addM(d0,i)===M)o.push({desc:l.desc||l.cat,valor:l.v/par,n:par>1?(i+1)+'/'+par:'',src:par>1?'parc':'vista',date:l.date,id:l.id,cat:l.cat})});
 D.fixos.forEach(function(f){if(f.pay!==c.id)return;for(var k=-2;k<=0;k++){var PM=addM(M,k);if(!active(f,PM))continue;var d=PM+'-'+pad(Math.min(f.dia,28));if(dueOf(d,c)===M)o.push({desc:f.nome,valor:f.valor,n:'',src:'fixo',date:d,cat:f.cat||'Outros'})}});
@@ -383,7 +384,7 @@ else ui.f={}}
 function payNameOf(key){var p=key.split(':');if(p[0]==='f'){var f=D.fixos.filter(function(x){return x.id===p[1]})[0];return f?f.nome:''}if(p[0]==='c'){var c=cardOf(p[1]);return c?'Fatura '+c.nome:''}var d=D.debts.filter(function(x){return x.id===p[1]})[0];return d?'Parcela '+d.nome:''}
 function bad(m){ui.err=m;render()}
 var A={
-go:function(d){ui.tab=d.v;ui.conf='';ui.msg=''},mprev:function(){ui.m=addM(ui.m,-1);ui.sel=0},mnext:function(){ui.m=addM(ui.m,1);ui.sel=0},day:function(d){ui.sel=+d.v},modo:function(d){ui.modo=d.v},ct:function(d){ui.ct=d.v},mf:function(d){ui.mf=d.v},card:function(d){ui.card=d.id||d.v},
+go:function(d){ui.tab=d.v;ui.conf='';ui.msg=''},mprev:function(){ui.m=addM(ui.m,-1);ui.sel=0;ui.mt=1},mnext:function(){ui.m=addM(ui.m,1);ui.sel=0;ui.mt=1},day:function(d){ui.sel=+d.v},modo:function(d){ui.modo=d.v},ct:function(d){ui.ct=d.v},mf:function(d){ui.mf=d.v},card:function(d){ui.card=d.id||d.v},
 theme:function(){D.theme=D.theme==='light'?'dark':'light';save()},open:function(d){openSheet(d.v)},close:function(){ui.sh=''},ovl:function(d,e){if(e.target.classList.contains('ov'))ui.sh=''},
 setf:function(d){ui.f[d.k]=d.v;if(d.k==='par')ui.f.parTxt=''},
 tipo:function(d){var o=d.v==='out';ui.f.tipo=d.v;ui.f.cat=o?'Alimentação':'Salário';ui.f.pay=o?(D.lastPay&&(direct.indexOf(D.lastPay)>-1||cardOf(D.lastPay))?D.lastPay:'Pix'):'Conta';ui.f.par=1;ui.f.parTxt=''},
